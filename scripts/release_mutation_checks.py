@@ -49,6 +49,7 @@ MATRIX_OFFLINE_COMMAND = [*PYTEST, "tests/test_candidate_matrix_offline.py"]
 MATRIX_PG_COMMAND = [*PYTEST, "tests/test_candidate_matrix_postgres.py", "tests/test_candidate_matrix_migration_postgres.py"]
 MATRIX_UI_COMMAND = ["npx", "vitest", "run", "tests/frontend/candidateMatrix.test.tsx"]
 SEM_OFFLINE_COMMAND = [*PYTEST, "tests/test_requirement_semantics_offline.py", "tests/test_requirement_semantics_generalization_offline.py"]
+INTERP_COMMAND = [*PYTEST, "tests/test_requirement_interpretation_offline.py"]
 SEM_PG_COMMAND = [*PYTEST, "tests/test_requirement_semantics_postgres.py", "tests/test_requirement_logic_migration_postgres.py"]
 SEM_UI_COMMAND = ["npx", "vitest", "run", "tests/frontend/requirementSemantics.test.tsx"]
 REUSE_COMMAND = [*PYTEST, "tests/test_candidate_reuse_postgres.py", "-k", "one_file_reuse or multi_file"]
@@ -494,10 +495,46 @@ MUTANTS: tuple[Mutant, ...] = (
         key="explicit-or-merge-disabled",
         description="Staging follow-up: the parser no longer merges explicit OR alternatives into one requirement",
         file="services/requirements_v2/extraction/parser.py",
-        old="            value = merge_explicit_alternatives(value, jd)",
+        old="            value = upgrade_alternatives(merge_explicit_alternatives(value, jd))",
         new="            pass",
         command=FOLLOWUP_COMMAND, surface="backend",
         expect="test_the_stored_python_powershell_shapes_become_one_required_alternatives_item",
+    ),
+    Mutant(
+        key="interpretation-and-options-kept-as-or",
+        description="Retest: options the job description joins only by AND stay one OR criterion",
+        file="services/requirements_v2/extraction/parser.py",
+        old="        value = split_and_options(value, jd, category, review)\n",
+        new="",
+        command=INTERP_COMMAND, surface="backend",
+        expect="test_the_saved_document_keeps_the_meaning_of_the_job_description",
+    ),
+    Mutant(
+        key="interpretation-examples-scored",
+        description="Retest: an illustration after 'such as' is scored as a requirement of its own",
+        file="services/requirements_v2/extraction/parser.py",
+        old="        value = fold_examples(value, jd, category, review)\n",
+        new="",
+        command=INTERP_COMMAND, surface="backend",
+        expect="test_the_saved_document_keeps_the_meaning_of_the_job_description",
+    ),
+    Mutant(
+        key="interpretation-duplicate-not-merged",
+        description="Retest: the same requirement stated twice with conflicting importance is scored twice, unflagged",
+        file="services/requirements_v2/extraction/parser.py",
+        old="        value = merge_same_statements(value, jd, category, review)\n",
+        new="",
+        command=INTERP_COMMAND, surface="backend",
+        expect="test_the_saved_document_keeps_the_meaning_of_the_job_description",
+    ),
+    Mutant(
+        key="interpretation-range-not-flagged",
+        description="Retest: 'minimum 2-3 years' is stored as one exact threshold without review",
+        file="services/requirements_v2/extraction/parser.py",
+        old="    stated_range = range_note(source or (claimed if isinstance(claimed, str) else None))",
+        new="    stated_range = None",
+        command=INTERP_COMMAND, surface="backend",
+        expect="test_the_saved_document_keeps_the_meaning_of_the_job_description",
     ),
     Mutant(
         key="job-context-dropped",
