@@ -25,6 +25,7 @@ aiosmtplib==3.0.2
 
 # Celery + Redis
 celery==5.4.0
+kombu==5.6.2
 redis==5.2.1
 
 # PDF (high-performance bilingual extraction)
