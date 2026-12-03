@@ -48,6 +48,9 @@ from services.requirements_v2.contract import (
 )
 from services.requirements_v2.extraction.cues import jd_marks_preferred
 from services.requirements_v2.extraction.gate_cues import suggest_gate
+from services.requirements_v2.extraction.interpretation import (
+    fold_examples, merge_same_statements, range_note, split_and_options, upgrade_alternatives,
+)
 from services.requirements_v2.extraction.logic_reading import convert_also, convert_logic
 from services.requirements_v2.extraction.completeness import missed_context_statements, missed_preferred_statements
 from services.requirements_v2.extraction.prompt import PROMPT_CODE, PROMPT_SHA256, PROMPT_VERSION
@@ -246,6 +249,12 @@ def _convert_item(raw: Any, category: str, position: int, jd: str, new_id: Calla
     # How the wording combines (options, parts that must all be met, examples, ambiguity): read, checked against the job description,
     # and mirrored into `alternatives`. Merged duplicate statements keep every source; a merge that may have lost a distinct obligation is flagged.
     logic = convert_logic(raw.get("logic"), jd, source, span, note, iid)
+    stated_range = range_note(source or (claimed if isinstance(claimed, str) else None))
+    if stated_range:
+        note("requirement_range", stated_range, iid, prefix=NEEDS_REVIEW)
+        logic = dict(logic or {"options": None, "examples": None, "ambiguity": None})
+        existing = (logic.get("ambiguity") or {}).get("note")
+        logic["ambiguity"] = {"note": f"{existing} {stated_range}" if existing else stated_range}
     also_texts, merge_doubt = convert_also(raw.get("also_stated_in"), jd, source, note, iid)
     if merge_doubt:
         note("merged_statements_differ", merge_doubt, iid, prefix=NEEDS_REVIEW)
@@ -618,8 +627,11 @@ def process_ai_output(ai: Any, jd_text: str, *, id_factory: Callable[[Iterable[s
             review.append(Issue("category_not_a_list", f"'{category}' is not a list; kept in the unmapped list",
                                 category=category))
             value = []
+        value = fold_examples(value, jd, category, review)
+        value = split_and_options(value, jd, category, review)
+        value = merge_same_statements(value, jd, category, review)
         if merge_alternatives:
-            value = merge_explicit_alternatives(value, jd)
+            value = upgrade_alternatives(merge_explicit_alternatives(value, jd))
         items = [i for pos, raw in enumerate(value)
                  if (i := _convert_item(raw, category, pos, jd, new_id, review, unmapped, classification)) is not None]
         categories[category] = {"weight": 0, "items": items}
